@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "node scripts/typecheck.mjs",
-    "test": "node tests/contract.test.mjs && node tests/ui.test.mjs",
+    "test": "node tests/static.test.mjs && node tests/contract.test.mjs && node tests/flows.test.mjs && node tests/ui.test.mjs",
     "preview": "node scripts/preview.mjs"
   }
 }

@@ -11,7 +11,7 @@ const dist = new URL("../dist/", import.meta.url).pathname;
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const server = http.createServer(async (req, res) => {
   const p = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/preview\//, "");
-  try { const body = await readFile(join(dist, p || "index.html")); res.writeHead(200, { "content-type": types[extname(p || ".html")] ?? "application/octet-stream" }); res.end(body); }
+  try { const body = await readFile(join(dist, p || "index.html")); res.writeHead(200, { "content-type": types[extname(p || "index.html")] ?? "application/octet-stream" }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -19,7 +19,8 @@ const url = `http://127.0.0.1:${server.address().port}/preview/`;
 const results = [];
 const check = async (name, fn) => { try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message.split("\n")[0]]); } };
 
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+  ...(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" } } : {}) });
 const mockWallet = () => {
   window.__sent = [];
   const provider = { on() {}, async request({ method, params }) {
@@ -95,7 +96,7 @@ for (const width of [320, 390, 1440]) {
   });
   await check(`${width}: bind view loads Genesis #1 from Mainnet`, async () => {
     await page.click('a[href="#bind"]'); await page.click('[data-genesis="1"]');
-    await page.waitForSelector(".plane, #view .note >> text=/RPC|exist/", { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector(".plane") || /RPC|exist/.test(document.querySelector("#view").textContent), null, { timeout: 20000 });
     assert.match(await page.textContent("#view"), /Held by 0x|No public RPC/);
     assert.match(await page.textContent("#view"), /Connect the wallet that holds this Plane/);
   });

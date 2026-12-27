@@ -4,6 +4,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 const root = new URL("..", import.meta.url).pathname;
 const dist = join(root, "dist");
@@ -24,5 +25,13 @@ let siteUrl = process.env.SITE_URL ?? "";
 if (siteUrl && !siteUrl.endsWith("/")) siteUrl += "/";
 const html = readFileSync(join(root, "index.html"), "utf8").replaceAll("%SITE_URL%", siteUrl || "./");
 writeFileSync(join(dist, "index.html"), html);
+
+// Offline shell: the page, its styles, modules and favicon, under a version that changes with their bytes.
+const shell = ["index.html", "favicon.svg", ...readdirSync(join(dist, "assets")).sort().map((f) => `assets/${f}`)];
+const digest = createHash("sha256");
+for (const f of shell) digest.update(f).update(readFileSync(join(dist, f)));
+const urls = shell.map((f) => (f === "index.html" ? "./" : `./${f}`)); // hosts may redirect index.html to ./
+writeFileSync(join(dist, "sw.js"), readFileSync(join(root, "src", "sw.js"), "utf8")
+  .replace("%VERSION%", digest.digest("hex").slice(0, 12)).replace("%FILES%", JSON.stringify(urls)));
 const files = readdirSync(dist, { recursive: true });
 console.log(`built dist/ (${files.length} entries)${siteUrl ? ` with og:image at ${siteUrl}og.png` : " with relative og:image (set SITE_URL for an absolute one)"}`);

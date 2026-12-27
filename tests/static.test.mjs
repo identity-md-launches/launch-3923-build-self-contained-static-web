@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { hits, stepAt, speedForBpm, bpmOf, centsForHz, rootHz, PRESETS, validate, layer, cloneWorld } from "../src/recipe.ts";
+import { hits, stepAt, speedForBpm, bpmOf, centsForHz, rootHz, PRESETS, validate, layer, cloneWorld, parseMelody, VOICES, STUDIO_VOICES, worldFromTheme } from "../src/recipe.ts";
 import { encodeWav } from "../src/audio.ts";
 import { mintCalldata, recipeHash, explainRevert } from "../src/abi.ts";
 import { selector } from "../src/keccak.ts";
@@ -67,6 +67,22 @@ check("mint calldata = selector + abi.encode(input), hash is deterministic", () 
   assert.equal(recipeHash(w), recipeHash(cloneWorld(w)));
   assert.notEqual(recipeHash(w), recipeHash({ ...cloneWorld(w), name: "Trinity Bells 2" }));
   assert.match(explainRevert(selector("DuplicateRecipe()")), /already minted/);
+});
+check("notes: 1 to 32 int8 whole numbers, refused rather than trimmed", () => {
+  assert.deepEqual(parseMelody(" -128, 0 127 "), { notes: [-128, 0, 127], error: "" });
+  assert.equal(parseMelody(Array(32).fill("0").join(" ")).notes.length, 32);
+  for (const bad of ["", " ", "128", "-129", "1.5", "0 x", "0,,2", "1e2", Array(33).fill("0").join(" ")]) assert.ok(parseMelody(bad).error, `accepted "${bad}"`);
+});
+check("voices: studio names keep the on-chain IDs", () => {
+  assert.deepEqual([...STUDIO_VOICES].sort(), ["bass", "bell", "glass", "hat", "kalimba", "pad", "pluck"]);
+  const theme = { ...cloneWorld(PRESETS[0]), scale: "minor", layers: VOICES.map((voice) => ({ ...layer(0, 1, [0]), voice, direction: "orbit" })) };
+  assert.deepEqual(worldFromTheme(theme).layers.map((l) => l.voice), [0, 1, 2, 3, 4, 5, 6]);
+});
+check("export: the offline shell lists every file the page needs", () => {
+  const sw = readFileSync(join(dist, "sw.js"), "utf8");
+  const files = JSON.parse(sw.match(/const FILES = (\[.*\]);/)[1]);
+  assert.deepEqual([...files].sort(), ["./", "./favicon.svg", ...readdirSync(join(dist, "assets")).map((f) => `./assets/${f}`)].sort());
+  assert.match(sw, /const CACHE = PREFIX \+ "[0-9a-f]{12}"/);
 });
 check("WAV encoder writes a valid 16-bit stereo header", () => {
   const ch = [new Float32Array(441).fill(0.5), new Float32Array(441).fill(-0.5)];

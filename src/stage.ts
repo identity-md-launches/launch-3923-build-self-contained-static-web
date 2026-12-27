@@ -1,9 +1,10 @@
 /** The dark 12-beat radial stage: one ring per layer, twelve steps, the playhead glows. */
-import { type World, hits } from "./recipe.ts";
+import { type World, hits, stepAt } from "./recipe.ts";
 
 export const VOICE_COLORS = ["#9fd8ff", "#f2c36b", "#f29a6b", "#e8d6a8", "#c9a7ff", "#7fd6b3", "#ff8f8f"];
 
-export function drawStage(canvas: HTMLCanvasElement, world: World | null, step: number, audible: (i: number) => boolean): void {
+/** beat is the absolute beat, or -1 at rest. The spoke marks the clock; each ring lights the step its direction sounds. */
+export function drawStage(canvas: HTMLCanvasElement, world: World | null, beat: number, audible: (i: number) => boolean): void {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const size = canvas.clientWidth || 320;
   if (canvas.width !== Math.round(size * dpr)) { canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr); }
@@ -23,8 +24,8 @@ export function drawStage(canvas: HTMLCanvasElement, world: World | null, step: 
     g.beginPath(); g.moveTo(c + Math.cos(a) * c * 0.2, c + Math.sin(a) * c * 0.2);
     g.lineTo(c + Math.cos(a) * c * 0.94, c + Math.sin(a) * c * 0.94); g.stroke();
   }
-  if (step >= 0) {
-    const a = (step / 12) * Math.PI * 2 - Math.PI / 2;
+  if (beat >= 0) {
+    const a = ((beat % 12) / 12) * Math.PI * 2 - Math.PI / 2;
     g.strokeStyle = "rgba(242,195,107,0.55)"; g.lineWidth = 2;
     g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * c * 0.96, c + Math.sin(a) * c * 0.96); g.stroke();
   }
@@ -38,6 +39,7 @@ export function drawStage(canvas: HTMLCanvasElement, world: World | null, step: 
     g.lineWidth = 1;
     g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke();
     const pattern = hits(l);
+    const step = beat >= 0 ? stepAt(l.direction, beat) : -1;
     const dot = Math.max(2.5, Math.min(7, c * 0.045));
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 - Math.PI / 2;

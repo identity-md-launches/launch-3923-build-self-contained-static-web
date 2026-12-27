@@ -66,6 +66,7 @@ main { display: grid; gap: var(--s6); padding: var(--s4); max-width: 1280px; mar
 .toggle { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; cursor: pointer; }
 input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
 .now { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: baseline; }
+.now > * { min-width: 0; overflow-wrap: anywhere; }
 .now-title { font-size: var(--t-md); font-weight: 700; }
 .row-meta, .hint, .note { color: var(--muted); font-size: var(--t-sm); }
 .note { font-size: var(--t-base); }
@@ -76,10 +77,12 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ink); ma
 
 /* panel */
 .panel { background: var(--paper); border: var(--rule); padding: var(--s4); min-width: 0; align-self: start; }
-.tabs { display: flex; gap: var(--s1); margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s5); border-block-end: var(--rule); }
+/* One column: the tabs sit under the transport (their place in index.html). Two columns: src/main.ts moves them onto the panel. */
+.tabs { display: flex; gap: var(--s1); background: var(--paper); border: var(--rule); }
 .tabs a { flex: 1; text-align: center; min-height: 48px; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: var(--t-md); }
 .tabs a:hover { background: var(--hover); }
 .tabs a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+#view { scroll-margin-block-start: var(--s4); }
 #view:focus { outline: none; }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
 .row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
@@ -87,6 +90,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ink); ma
 .thumb.dot { box-shadow: inset 0 0 0 14px var(--stage), inset 0 0 0 24px var(--glow); }
 .row-text { flex: 1 1 180px; min-width: 0; display: grid; }
 .row-title { font-weight: 700; overflow-wrap: anywhere; }
+.more { display: grid; gap: var(--s3); margin-block-start: var(--s4); }
 .row-actions { display: flex; gap: var(--s2); }
 
 /* forms */
@@ -105,6 +109,8 @@ input[type="range"] { width: 100%; accent-color: var(--ink); min-height: 32px; m
 .checks label { display: inline-flex; gap: var(--s2); align-items: center; min-height: 44px; }
 .mint { display: grid; gap: var(--s3); border-block-start: var(--rule); padding-block-start: var(--s4); }
 .hash-line { display: grid; gap: var(--s1); }
+.field-error { color: var(--danger); font-size: var(--t-sm); }
+.field-error:empty { display: none; }
 .errors { margin: 0; padding-inline-start: var(--s5); color: var(--danger); }
 .errors:empty { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block: var(--s4); }
@@ -145,7 +151,7 @@ dialog::backdrop { background: rgba(20, 20, 20, 0.45); }
   .hero { position: sticky; top: var(--s4); }
   .stage-wrap { width: min(100%, 480px, 58svh); }
   .panel { padding: var(--s5); }
-  .tabs { margin: calc(var(--s5) * -1) calc(var(--s5) * -1) var(--s5); }
+  .panel .tabs { margin: calc(var(--s5) * -1) calc(var(--s5) * -1) var(--s5); border: 0; border-block-end: var(--rule); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

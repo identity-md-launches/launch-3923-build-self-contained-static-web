@@ -34,7 +34,7 @@ function osc(ctx: BaseAudioContext, type: OscillatorType, f: number, t: number, 
   o.stop(t + len + 0.05);
 }
 
-/** Voices in Mainnet order: glass, bell, kalimba, marimba, musicbox, pad, knock. */
+/** One renderer per voice ID, in STUDIO_VOICES order. Live playback and WAV export both use it. */
 export function playVoice(ctx: BaseAudioContext, out: AudioNode, voice: number, f: number, t: number, dur: number, gain: number): void {
   const d = Math.max(0.04, dur);
   switch (voice) {
@@ -61,16 +61,21 @@ export function playVoice(ctx: BaseAudioContext, out: AudioNode, voice: number, 
       osc(ctx, "sine", f * 5.4, t, 0.1, b);
       break;
     }
-    case 3: { // marimba: woody, short
-      const a = env(ctx, t, gain, 0.004, Math.min(0.6, d * 0.7 + 0.12)); a.connect(out);
-      osc(ctx, "triangle", f, t, 0.7, a);
-      const b = env(ctx, t, gain * 0.3, 0.002, 0.05); b.connect(out);
-      osc(ctx, "sine", f * 4, t, 0.08, b);
+    case 3: { // pluck: a bright string whose harmonics close quickly
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 2;
+      lp.frequency.setValueAtTime(Math.min(9000, f * 12), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.min(1800, f * 1.6), t + 0.16);
+      const a = env(ctx, t, gain * 0.9, 0.002, Math.min(0.9, d * 0.6 + 0.2)); lp.connect(a); a.connect(out);
+      osc(ctx, "sawtooth", f, t, 1.1, lp);
       break;
     }
-    case 4: { // musicbox: high, glassy triangle
-      const a = env(ctx, t, gain * 0.8, 0.002, d * 0.8 + 0.4); a.connect(out);
-      osc(ctx, "triangle", f * 2, t, d + 0.5, a);
+    case 4: { // bass: one octave under the written note, round fundamental with a little saw for small speakers
+      const len = Math.min(3, d * 0.9 + 0.15);
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(Math.min(700, f * 2), t); lp.connect(out);
+      const a = env(ctx, t, gain, 0.008, len); a.connect(lp);
+      osc(ctx, "sine", f / 2, t, len, a);
+      const b = env(ctx, t, gain * 0.35, 0.004, len * 0.6); b.connect(lp);
+      osc(ctx, "sawtooth", f / 2, t, len, b);
       break;
     }
     case 5: { // pad: two detuned saws through a soft lowpass
@@ -85,13 +90,12 @@ export function playVoice(ctx: BaseAudioContext, out: AudioNode, voice: number, 
       osc(ctx, "sawtooth", f * 1.003, t, d + 0.5, a);
       break;
     }
-    default: { // knock: filtered noise with a low thump
+    default: { // hat: high-passed noise; a longer note opens it
       const s = ctx.createBufferSource(); s.buffer = noise(ctx);
-      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.setValueAtTime(Math.min(6000, f * 4), t); bp.Q.value = 3;
-      const a = env(ctx, t, gain * 1.4, 0.001, Math.min(0.12, d * 0.3 + 0.03));
-      s.connect(bp); bp.connect(a); a.connect(out); s.start(t); s.stop(t + 0.2);
-      const th = env(ctx, t, gain * 0.7, 0.001, 0.09); th.connect(out);
-      osc(ctx, "sine", Math.max(50, f / 4), t, 0.12, th);
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.setValueAtTime(Math.min(9000, 6500 + f), t);
+      const len = Math.min(0.3, d * 0.12 + 0.03);
+      const a = env(ctx, t, gain * 1.6, 0.001, len);
+      s.connect(hp); hp.connect(a); a.connect(out); s.start(t); s.stop(t + len + 0.05);
     }
   }
 }
@@ -127,6 +131,11 @@ function master(ctx: BaseAudioContext): GainNode {
   return g;
 }
 
+/** Seconds a manual Stop takes to reach silence: long enough to avoid a click. */
+const STOP_FADE = 0.03;
+/** One press of Play: its own bus, so Stop silences every note it has sounding or scheduled. */
+type Run = { bus: GainNode; timer: number; pending: Set<number> };
+
 export class Engine {
   ctx: AudioContext | null = null;
   out: GainNode | null = null;
@@ -135,46 +144,78 @@ export class Engine {
   playing = false;
   beat = 0;
   nextTime = 0;
-  timer = 0;
+  run: Run | null = null;
+  private starting = 0;
   muted = new Set<number>();
   solo = new Set<number>();
-  onBeat: (step: number, beat: number) => void = () => {};
+  /** Receives the absolute beat; stepAt() turns it into each layer's step. */
+  onBeat: (beat: number) => void = () => {};
   onStop: () => void = () => {};
 
   audible: Audible = (i) => !this.muted.has(i) && (this.solo.size === 0 || this.solo.has(i));
 
   setWorld(w: World): void { this.world = w; }
 
-  async start(): Promise<void> {
-    if (!this.world) return;
+  /** Opens audio inside the user's gesture, so sound can start after a network read. */
+  async unlock(): Promise<void> {
     if (!this.ctx) { this.ctx = new AudioContext(); this.out = master(this.ctx); }
     await this.ctx.resume();
+  }
+
+  /** Starts from beat 1. A run that is already sounding fades out first. */
+  async start(): Promise<void> {
+    if (!this.world) return;
+    const turn = ++this.starting;
+    await this.unlock();
+    if (turn !== this.starting) return; // stopped or restarted while audio was opening
+    this.endRun();
+    const ctx = this.ctx!, bus = ctx.createGain();
+    bus.connect(this.out!);
     this.playing = true;
     this.beat = 0;
-    this.nextTime = this.ctx.currentTime + 0.08;
+    this.nextTime = ctx.currentTime + 0.08;
+    this.run = { bus, timer: window.setInterval(() => this.tick(), 25), pending: new Set() };
     this.tick();
-    this.timer = window.setInterval(() => this.tick(), 25);
   }
 
   stop(): void {
+    this.starting++;
     this.playing = false;
-    window.clearInterval(this.timer);
+    this.endRun();
     this.onStop();
   }
 
+  private endRun(): void {
+    const run = this.run, ctx = this.ctx;
+    this.run = null;
+    if (!run || !ctx) return;
+    window.clearInterval(run.timer);
+    run.pending.forEach((id) => window.clearTimeout(id));
+    const t = ctx.currentTime;
+    run.bus.gain.setValueAtTime(1, t);
+    run.bus.gain.linearRampToValueAtTime(0, t + STOP_FADE);
+    window.setTimeout(() => run.bus.disconnect(), STOP_FADE * 1000 + 100);
+  }
+
+  /** Runs fn at audio time t, unless the run ends first. */
+  private at(run: Run, t: number, fn: () => void): void {
+    const id = window.setTimeout(() => { run.pending.delete(id); fn(); }, Math.max(0, (t - this.ctx!.currentTime) * 1000));
+    run.pending.add(id);
+  }
+
   private tick(): void {
-    const ctx = this.ctx, w = this.world;
-    if (!ctx || !w || !this.out || !this.playing) return;
+    const ctx = this.ctx, w = this.world, run = this.run;
+    if (!ctx || !w || !run) return;
     while (this.nextTime < ctx.currentTime + 0.15) {
       if (!this.loop && this.beat >= 12) {
-        const wait = Math.max(0, (this.nextTime - ctx.currentTime) * 1000);
-        window.setTimeout(() => this.stop(), wait);
-        window.clearInterval(this.timer);
+        window.clearInterval(run.timer);
+        // The loop ended by itself: the last notes ring out on their bus, which the next start fades.
+        this.at(run, this.nextTime, () => { this.playing = false; this.onStop(); });
         return;
       }
-      scheduleBeat(ctx, this.out, w, this.beat, this.nextTime, this.audible);
+      scheduleBeat(ctx, run.bus, w, this.beat, this.nextTime, this.audible);
       const b = this.beat;
-      window.setTimeout(() => { if (this.playing) this.onBeat(b % 12, b); }, Math.max(0, (this.nextTime - ctx.currentTime) * 1000));
+      this.at(run, this.nextTime, () => this.onBeat(b));
       this.nextTime += beatSeconds(w.speedBps);
       this.beat++;
     }

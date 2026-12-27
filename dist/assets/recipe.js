@@ -28,6 +28,8 @@
 
 /** Order matches SoundMetadata.sol on Mainnet. */
 export const VOICES = ["glass", "bell", "kalimba", "marimba", "musicbox", "pad", "knock"];
+/** The studio's instrument for each voice ID. IDs 3, 4 and 6 are stored on chain as marimba, musicbox and knock. */
+export const STUDIO_VOICES = ["glass", "bell", "kalimba", "pluck", "bass", "pad", "hat"];
 export const SCALES = ["major", "minor", "pentatonic", "whole", "chromatic"];
 export const DIRECTIONS = ["forward", "reverse", "pingpong", "orbit"];
 export const SCALE_STEPS             = [
@@ -78,6 +80,18 @@ export function noteHz(world       , layer       , degree        )         {
   const semis = steps[((degree % n) + n) % n] + 12 * Math.floor(degree / n);
   const cents = world.rootCents + layer.detuneCents + 1200 * layer.octave + 100 * semis;
   return rootHz(cents);
+}
+
+/** Reads a notes field exactly: every note must be storable (int8) and none may be dropped. */
+export function parseMelody(text        )                                     {
+  const parts = text.trim().split(/\s*,\s*|\s+/);
+  const fail = (error        ) => ({ notes: [], error });
+  if (!text.trim()) return fail("enter 1 to 32 notes.");
+  if (!parts.every((p) => /^-?\d+$/.test(p))) return fail("notes must be whole numbers separated by spaces.");
+  if (parts.length > 32) return fail(`${parts.length} notes is too many. Use 32 or fewer.`);
+  const notes = parts.map((p) => Number(p) || 0);
+  const out = parts.find((_, i) => notes[i] < -128 || notes[i] > 127);
+  return out === undefined ? { notes, error: "" } : fail(`note ${out.slice(0, 12)} is out of range. Use -128 to 127.`);
 }
 
 /** Mirrors PlaneSoundNFT.recipeHash validation so a mint never reverts on a bad field. */
@@ -157,8 +171,8 @@ export const PRESETS          = [
     layer(5, 1, [0, 5], { octave: -1, gainBps: 1600, durationCentiBeats: 1000 }),
   ]),
   world("Night Orbit", 1, 220, 132, [
-    layer(4, 5, [0, 3, 5, 7, 10, 7], { octave: 1, direction: 3, gainBps: 1900, panBps: 450 }),
-    layer(3, 4, [0, 0, -2, -3], { octave: -1, gainBps: 2600, durationCentiBeats: 80 }),
+    layer(3, 5, [0, 3, 5, 7, 10, 7], { octave: 1, direction: 3, gainBps: 1900, panBps: 450 }),
+    layer(4, 4, [0, 0, -2, -3], { gainBps: 2600, durationCentiBeats: 80 }),
     layer(6, 9, [0], { gainBps: 1300, rotation: 3, durationCentiBeats: 30 }),
     layer(0, 2, [4, 7], { octave: 1, gainBps: 1200, rotation: 5, durationCentiBeats: 400, panBps: -500 }),
   ]),

@@ -31,7 +31,7 @@
   <main>
     <section class="hero" aria-labelledby="title">
       <h1 id="title">Twelve beats, seven voices.</h1>
-      <p class="lede">Play PlaneSound worlds from Ethereum in your browser. No wallet needed to listen.</p>
+      <p class="lede">Play or compose Sound Worlds. Use a wallet only to mint or bind.</p>
       <div class="stage-wrap">
         <canvas id="stage" role="img" aria-label="Twelve-beat radial stage. Each ring is a layer; lit dots are the steps that sound."></canvas>
         <img id="plane-inset" class="plane-inset" alt="" hidden>
@@ -41,15 +41,15 @@
         <label class="toggle"><input type="checkbox" id="loop" checked> Loop</label>
         <button class="btn" id="export" type="button">Export WAV</button>
       </div>
-      <p class="now"><span class="now-title" id="now-title"></span> <span class="row-meta" id="now-meta"></span></p>
-      <ul class="mixer" id="layers" aria-label="Layers"></ul>
-    </section>
-    <section class="panel" aria-label="Studio">
       <nav class="tabs" aria-label="Studio sections">
         <a href="#gallery">Listen</a>
         <a href="#compose">Compose</a>
         <a href="#bind">Bind</a>
       </nav>
+      <p class="now"><span class="now-title" id="now-title"></span> <span class="row-meta" id="now-meta"></span></p>
+      <ul class="mixer" id="layers" aria-label="Layers"></ul>
+    </section>
+    <section class="panel" aria-label="Studio">
       <div id="view" tabindex="-1"></div>
     </section>
   </main>
