@@ -1,0 +1,14 @@
+{
+  "name": "plane-sound-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static audio-visual studio and player for PlaneSoundNFT and PlaneSoundBinder on Ethereum Mainnet.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "node tests/contract.test.mjs && node tests/ui.test.mjs",
+    "preview": "node scripts/preview.mjs"
+  }
+}
